@@ -1,0 +1,18 @@
+listen_port: ":8080"
+backends:
+  - path: "/vms"
+    backend: "truenas"
+    host: "192.168.1.74"
+    port: 2023
+    user: root
+    key_path: "/home/friedmicro/.ssh/id_ed25519_cluster"
+    whitelisted_vms:
+      - 12
+  - path: "/proxmox-vms/vms"
+    backend: "proxmox"
+    host: "192.168.1.11"
+    port: 22
+    user: root
+    key_path: "/home/friedmicro/.ssh/id_ed25519"
+    whitelisted_vms:
+      - 105
