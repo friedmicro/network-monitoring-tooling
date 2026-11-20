@@ -10,6 +10,7 @@ In an ideal world you should be able to fix things so you're not having automate
 If you want to override any environment variables feel free to do so as the defaults are largely specific to my environment. All projects are build with `go build .` with the exception of waybar which is built with `cargo build --release`. Do note the waybar (https://github.com/alexays/waybar) component depends on: https://github.com/friedmicro/waybar-net-daemon.
 
 ## Components
+- kuma-add-monitor: Adds an HTTP monitor for a domain to uptime kuma (unofficial API). Sets the "Discord Alert" notification by default with a retry count of 1 as this is what I prefer (you likely will want to change this).
 - network-status: Takes metrics from uptime kuma (https://github.com/louislam/uptime-kuma) and converts them into a simple JSON api that reports what is online and what is offline.
 - vm-restart-service: A single rest API that executes a SSH connection depending upon the hypervisor node (TrueNAS Scale or Proxmox) and reboots the requested VM
 - vm-watchdog: My personal service used for monitoring services that are unstable on my network and I am comfortable just rebooting. This is specific to me, but is a good example of how to use these.

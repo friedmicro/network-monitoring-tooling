@@ -1,8 +1,6 @@
-FROM docker.friedmicro-lab.org/base AS build
-COPY . .
-RUN CGO_ENABLED=0 go build -o /out/poller .
-
 FROM docker.friedmicro-lab.org/base-slim
-COPY --from=build /out/poller /usr/local/bin/poller
+ARG ARTIFACT_PREFIX=""
+ADD http://venom-artifacts.s3.friedmicro-lab.org/${ARTIFACT_PREFIX}networkstatus/service/artifact.tar.gz /artifact.tar.gz
+RUN tar xzf /artifact.tar.gz -C / && rm /artifact.tar.gz && mv /poller /usr/local/bin/poller
 EXPOSE 8080
 ENTRYPOINT ["/usr/local/bin/poller"]

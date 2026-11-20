@@ -1,11 +1,7 @@
-FROM docker.friedmicro-lab.org/base AS build
-WORKDIR /src
-COPY go.mod ./
-COPY . .
-RUN CGO_ENABLED=0 GOOS=linux go build -trimpath -ldflags="-s -w" -o /out/vm-watchdog .
-
 FROM docker.friedmicro-lab.org/base-slim
-COPY --from=build /out/vm-watchdog /out/vm-watchdog
+ARG ARTIFACT_PREFIX=""
+ADD http://venom-artifacts.s3.friedmicro-lab.org/${ARTIFACT_PREFIX}vmwatchdog/service/artifact.tar.gz /artifact.tar.gz
+RUN tar xzf /artifact.tar.gz -C / && rm /artifact.tar.gz && mv /vm-watchdog /opt/vm-watchdog
 
 EXPOSE 9090
-ENTRYPOINT ["/out/vm-watchdog"]
+ENTRYPOINT ["/opt/vm-watchdog"]

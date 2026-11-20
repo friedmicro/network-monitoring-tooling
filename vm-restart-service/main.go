@@ -2,7 +2,6 @@ package main
 
 import (
 	"encoding/json"
-	"fmt"
 	"log"
 	"net/http"
 	"os"
@@ -28,6 +27,11 @@ type configBackend struct {
 type config struct {
 	ListenPort string          `yaml:"listen_port"`
 	Backends   []configBackend `yaml:"backends"`
+}
+
+type vmSummary struct {
+	ID   int    `json:"id"`
+	Name string `json:"name"`
 }
 
 func loadConfig() config {
@@ -106,6 +110,58 @@ func getCommandForBackend(cfg configBackend, id string) string {
 	}
 }
 
+func listVMs(w http.ResponseWriter, r *http.Request, cfg configBackend) {
+	var cmd string
+	switch cfg.Backend {
+	case "proxmox":
+		cmd = "qm list"
+	default:
+		cmd = "midclt call vm.query"
+	}
+	out, err := runSSH(cfg, cmd)
+	if err != nil {
+		log.Printf("list vms (%s) failed: %v", cfg.Backend, err)
+		writeErr(w, http.StatusInternalServerError, "list vms: "+err.Error())
+		return
+	}
+	vms, err := parseVMs(cfg.Backend, out)
+	if err != nil {
+		log.Printf("list vms (%s) parse failed: %v", cfg.Backend, err)
+		writeErr(w, http.StatusInternalServerError, "list vms: "+err.Error())
+		return
+	}
+	writeJSON(w, http.StatusOK, vms)
+}
+
+func parseVMs(backend, out string) ([]vmSummary, error) {
+	switch backend {
+	case "proxmox":
+		var vms []vmSummary
+		for _, line := range strings.Split(out, "\n") {
+			line = strings.TrimSpace(line)
+			if line == "" || strings.HasPrefix(line, "VMID") {
+				continue
+			}
+			f := strings.Fields(line)
+			if len(f) < 2 {
+				continue
+			}
+			id, err := strconv.Atoi(f[0])
+			if err != nil {
+				continue
+			}
+			vms = append(vms, vmSummary{ID: id, Name: f[1]})
+		}
+		return vms, nil
+	default:
+		var vms []vmSummary
+		if err := json.Unmarshal([]byte(out), &vms); err != nil {
+			return nil, err
+		}
+		return vms, nil
+	}
+}
+
 func rebootVM(w http.ResponseWriter, r *http.Request, cfg configBackend) {
 	id := r.PathValue("id")
 	if id == "" {
@@ -114,7 +170,7 @@ func rebootVM(w http.ResponseWriter, r *http.Request, cfg configBackend) {
 	}
 	idNum, err := strconv.Atoi(id)
 	if err != nil {
-		fmt.Println("ID is not a number:", err)
+		log.Printf("invalid vm id %q: %v", id, err)
 		writeErr(w, http.StatusBadRequest, "vm is not a number")
 		return
 	}
@@ -122,19 +178,18 @@ func rebootVM(w http.ResponseWriter, r *http.Request, cfg configBackend) {
 		writeErr(w, http.StatusBadRequest, "vm is not in whitelist")
 		return
 	}
+	writeJSON(w, http.StatusAccepted, map[string]string{
+		"status": "restarting",
+		"vm":     id,
+	})
 	cmd := getCommandForBackend(cfg, id)
-	fmt.Println(cmd)
-	log.Printf("restart vm %s: stop+start", id)
+	log.Printf("restart vm %s: stop+start (%s)", id, cmd)
 	out, err := runSSH(cfg, cmd)
 	if err != nil {
 		log.Printf("restart vm %s failed: %v (out: %s)", id, err, strings.TrimSpace(out))
 		return
 	}
 	log.Printf("restart vm %s done: %s", id, strings.TrimSpace(out))
-	writeJSON(w, http.StatusAccepted, map[string]string{
-		"status": "restarting",
-		"vm":     id,
-	})
 }
 
 func main() {
@@ -147,6 +202,9 @@ func main() {
 	})
 
 	for _, backend := range cfg.Backends {
+		mux.HandleFunc("GET "+backend.Path, func(w http.ResponseWriter, r *http.Request) {
+			listVMs(w, r, backend)
+		})
 		mux.HandleFunc("POST "+backend.Path+"/{id}/restart", func(w http.ResponseWriter, r *http.Request) {
 			rebootVM(w, r, backend)
 		})
